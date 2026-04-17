@@ -1,0 +1,2 @@
+"""WedgeHunter package."""
+
