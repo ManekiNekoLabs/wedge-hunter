@@ -10,6 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from wedgehunter.config import load_config
 from wedgehunter.notify import send_daily_summary
+from wedgehunter.quiet_loggers import quiet_yfinance_and_deps
 from wedgehunter.scanner import RESULTS_CSV_NAME, run_scan
 
 
@@ -23,6 +24,7 @@ def setup_logging(level: str) -> None:
             logging.FileHandler("logs/wedgehunter.log", encoding="utf-8"),
         ],
     )
+    quiet_yfinance_and_deps()
 
 
 def main() -> None:
@@ -48,8 +50,19 @@ def main() -> None:
     scheduler.add_job(telegram_job, "cron", hour=summary_hour_utc, minute=0, id="telegram_job", replace_existing=True)
     scheduler.start()
 
+    logging.info(
+        "Running initial full scan now (blocks until done). After that, APScheduler runs every %sh — idle between runs means zero REST calls on Massive/Polygon.",
+        scan_every_hours,
+    )
     scan_job()
-    logging.info("WedgeHunter autonomous runner started.")
+
+    scan_job_obj = scheduler.get_job("scan_job")
+    if scan_job_obj and getattr(scan_job_obj, "next_run_time", None):
+        logging.info(
+            "Next automatic scan: %s (dashboard 'Run Scan Now' also triggers a scan).",
+            scan_job_obj.next_run_time,
+        )
+    logging.info("WedgeHunter autonomous runner ready (initial scan complete).")
     try:
         while True:
             time.sleep(30)

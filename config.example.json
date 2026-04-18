@@ -10,7 +10,7 @@
       "XNAS",
       "XNYS"
     ],
-    "include_crypto": true,
+    "include_crypto": false,
     "max_universe_size": 2000,
     "timeframes": [
       "4h",
@@ -21,7 +21,9 @@
     "exclude_penny_stocks": true,
     "penny_stock_threshold": 5.0,
     "skip_tickers_file": "output/skip_tickers.txt",
-    "persist_skip_tickers": true
+    "persist_skip_tickers": true,
+    "extra_blacklist_files": [],
+    "scan_progress_log_every": 250
   },
   "data": {
     "polygon_api_key": "",
@@ -30,8 +32,10 @@
     "polygon_max_retries": 8,
     "polygon_base_backoff_seconds": 1.0,
     "polygon_max_backoff_seconds": 120.0,
-    "polygon_min_request_interval_seconds": 0.05,
-    "request_timeout_seconds": 60
+    "polygon_min_request_interval_seconds": 0.08,
+    "polygon_request_jitter_seconds": 0.02,
+    "request_timeout_seconds": 60,
+    "log_polygon_requests": true
   },
   "filters": {
     "macd_bullish": false,

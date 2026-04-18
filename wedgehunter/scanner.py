@@ -11,6 +11,7 @@ from wedgehunter.config import ensure_output_dir
 from wedgehunter.data import MarketDataClient
 from wedgehunter.exceptions import NoBarsForTicker
 from wedgehunter.indicators import compute_signals, enrich_indicators
+from wedgehunter.skip_list import append_skip_ticker, load_merged_skip_set
 from wedgehunter.patterns import detect_bullish_fvg, detect_falling_wedge
 from wedgehunter.scoring import calculate_score
 
@@ -30,17 +31,28 @@ def run_scan(config: dict[str, Any]) -> pd.DataFrame:
         return pd.DataFrame()
 
     skip_path = Path(scanner_cfg.get("skip_tickers_file", str(output_dir / "skip_tickers.txt")))
-    skip_tickers = _load_skip_tickers(skip_path)
-    if skip_tickers:
+    merged_skip = load_merged_skip_set(scanner_cfg)
+    if merged_skip:
         before = len(universe)
-        universe = [t for t in universe if t.upper() not in skip_tickers]
-        logging.info("Skip list %s: removed %s tickers (%s remaining)", skip_path, before - len(universe), len(universe))
+        universe = [t for t in universe if t.upper() not in merged_skip]
+        logging.info("Skip/blacklist: removed %s tickers (%s remaining)", before - len(universe), len(universe))
 
     rows: list[dict[str, Any]] = []
+    timeframes = scanner_cfg["timeframes"]
+    total_steps = len(universe) * len(timeframes)
+    progress_every = max(0, int(scanner_cfg.get("scan_progress_log_every", 250)))
+    logging.info(
+        "Scan loop: %s tickers x %s timeframes (~%s Polygon+yfinance steps); CSV written when this completes.",
+        len(universe),
+        len(timeframes),
+        total_steps,
+    )
 
-    for ticker in universe:
+    for ti, ticker in enumerate(universe, start=1):
+        if progress_every and (ti == 1 or ti % progress_every == 0):
+            logging.info("Scan progress: ticker %s/%s (%s)", ti, len(universe), ticker)
         ticker_had_any_bars = False
-        for timeframe in scanner_cfg["timeframes"]:
+        for timeframe in timeframes:
             try:
                 df = data_client.get_ohlcv(ticker=ticker, timeframe=timeframe)
                 ticker_had_any_bars = True
@@ -96,7 +108,7 @@ def run_scan(config: dict[str, Any]) -> pd.DataFrame:
             except Exception as exc:  # noqa: BLE001
                 logging.exception("Scan error for %s %s: %s", ticker, timeframe, exc)
         if not ticker_had_any_bars and scanner_cfg.get("persist_skip_tickers", True):
-            _append_skip_ticker(skip_path, ticker)
+            append_skip_ticker(skip_path, ticker)
 
     results = pd.DataFrame(rows)
     if not results.empty:
@@ -109,23 +121,4 @@ def _save_results(results: pd.DataFrame, output_dir: Path) -> None:
     csv_path = output_dir / RESULTS_CSV_NAME
     results.to_csv(csv_path, index=False)
     logging.info("Saved scan results: %s", csv_path)
-
-
-def _load_skip_tickers(path: Path) -> set[str]:
-    if not path.exists():
-        return set()
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return {line.strip().upper() for line in lines if line.strip() and not line.strip().startswith("#")}
-
-
-def _append_skip_ticker(path: Path, ticker: str) -> None:
-    ticker_u = ticker.strip().upper()
-    if not ticker_u:
-        return
-    existing = _load_skip_tickers(path)
-    if ticker_u in existing:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(f"{ticker_u}\n")
 

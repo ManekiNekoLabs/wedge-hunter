@@ -6,8 +6,10 @@ import pandas as pd
 import streamlit as st
 
 from wedgehunter.config import load_config
+from wedgehunter.quiet_loggers import quiet_yfinance_and_deps
 from wedgehunter.scanner import RESULTS_CSV_NAME, run_scan
 
+quiet_yfinance_and_deps()
 
 st.set_page_config(page_title="WedgeHunter", layout="wide")
 st.title("WedgeHunter - Autonomous Pre-Breakout Falling Wedge Scanner")
